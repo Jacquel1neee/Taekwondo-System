@@ -1,58 +1,107 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Taekwondo Tournament System
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Real-time competition management for Taekwondo tournaments. Built with Laravel 13, Livewire 3, Laravel Reverb and Tailwind CSS.
 
-## About Laravel
+It supports:
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+- **Sparring (GTF rules)**: judges add 1 point per valid technique, majority decision, warnings and fouls deducted by the Chef, Golden Kick and disqualification decided by the Chef. Every action is recorded in an audit log.
+- **Pattern / Poomsae**: judges choose an overall score from the allowed list, with Top 3 ranking and playoff detection.
+- **Multiple rings** running at the same time, each with its own Chef console, judge PIN, scoreboard and TV display.
+- **Public TV display** at `/display/ring/{id}` for projectors.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Requirements
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+- PHP 8.3 or newer, with `pdo_sqlite`, `mbstring`, `openssl` and `curl`
+- Composer 2
+- Node.js 20.19+ or 22.12+, with npm
+- SQLite (the default database, no separate server needed)
 
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+## Setup
 
 ```bash
-composer require laravel/boost --dev
+# 1. Clone and enter the project
+git clone https://github.com/Jacquel1neee/Taekwondo-System.git
+cd Taekwondo-System
 
-php artisan boost:install
+# 2. Install PHP and JavaScript dependencies
+composer install
+npm install
+
+# 3. Create the environment file and application key
+cp .env.example .env
+php artisan key:generate
+
+# 4. Create the SQLite database file (git ignores it, so it is missing after cloning)
+touch database/database.sqlite
+
+# 5. Generate Reverb credentials and paste them into .env
+php -r "echo 'REVERB_APP_ID=', random_int(100000, 999999), PHP_EOL, 'REVERB_APP_KEY=', bin2hex(random_bytes(10)), PHP_EOL, 'REVERB_APP_SECRET=', bin2hex(random_bytes(16)), PHP_EOL;"
+
+# 6. Set the Chef login email in .env (comma-separated for several Chefs)
+#    CHEF_EMAILS=chef@example.com
+
+# 7. Create the tables and load test data
+php artisan migrate:fresh --seed
+
+# 8. Build the frontend assets
+npm run build
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+### Chef password
 
-## Contributing
+Seeding creates the Chef account from `CHEF_EMAILS` (default `chef@example.com`) with a **random password, printed once in the console**. Copy it, or set your own:
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+```bash
+php artisan tinker --execute="App\Models\User::where('email','chef@example.com')->update(['password'=>Illuminate\Support\Facades\Hash::make('your-strong-password')]);"
+```
 
-## Code of Conduct
+Do not keep weak passwords outside local testing.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+## Running
 
-## Security Vulnerabilities
+Start these in separate terminals:
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+```bash
+php artisan serve            # Web app at http://localhost:8000
+php artisan reverb:start     # Realtime server on port 8080
+npm run dev                  # Vite dev server (or run npm run build once instead)
+```
 
-## License
+If you change `REVERB_*` or `VITE_*` values in `.env`, run `npm run build` again, because the frontend reads them at build time.
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+## Pages
+
+| Page | URL | Who can open it |
+|---|---|---|
+| Chef login | `/chef/login` | Chef accounts listed in `CHEF_EMAILS` |
+| Chef console | `/chef/ring/{ringId}` | The Chef assigned to that ring |
+| Judge check-in | `/judge/join` | Anyone with the ring PIN |
+| Judge panel | `/judge/panel/{ringId}` | Approved judges only |
+| TV display | `/display/ring/{ringId}` | Public, fullscreen 16:9 |
+
+Seed data creates **Ring 1** (Sparring) and **Ring 2** (Pattern), both assigned to the Chef account.
+
+## Quick walkthrough
+
+1. Log in as the Chef and open `/chef/ring/1`.
+2. Click **Generate PIN**.
+3. On other devices, open `/judge/join` and enter the PIN and a name. Each judge needs their own browser or device, because one browser shares one judge session.
+4. The Chef clicks **Approve**, and the judge's screen moves to the panel automatically.
+5. The Chef clicks **Start**. Judges add points, and the scoreboard and TV display update live.
+6. **End Match**, then judges may add final points, then **Confirm Result** locks the match. Then **Next Match**.
+
+## Testing
+
+```bash
+php artisan test         # Feature tests (in-memory SQLite)
+vendor/bin/pint --test   # Code style check
+npm run build            # Frontend build
+```
+
+## Project notes
+
+- Tournament rules are in `config/tournament.php`. Each bout selects a rule key (`sparring_gtf` or `pattern_gtf`). Judge counts are set with `GTF_SPARRING_JUDGES` and `GTF_PATTERN_JUDGES`.
+- All match state is stored in the database, not in the cache, so restarting the server does not lose the current match.
+- Every judge and Chef action is written to the `match_actions` audit table.
+- No queue worker is needed: broadcast events are sent immediately (`ShouldBroadcastNow`).
+- Before a real tournament, test on the actual phones and projector, and change all default passwords.
