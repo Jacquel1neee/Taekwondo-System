@@ -24,6 +24,10 @@ class EntryReviewController extends Controller
 
     private function decide(Request $request, AthleteEntry $entry, AuditLogger $audit, string $status, ?string $reason): RedirectResponse
     {
+        if (($entry->isInDraw() || $entry->category?->bracket()->exists() || $entry->category?->patternBouts()->exists()) && $entry->status !== $status) {
+            return back()->withErrors(['registration' => 'This category has scheduled competition and its registration cannot be changed.']);
+        }
+
         $old = $entry->only(['status', 'reject_reason']);
 
         $entry->update(['status' => $status, 'reviewed_by' => $request->user()->id, 'reject_reason' => $reason]);

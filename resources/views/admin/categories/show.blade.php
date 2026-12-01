@@ -10,6 +10,31 @@
         @if ($category->weight_min || $category->weight_max) · {{ $category->weight_min ?? '–' }}–{{ $category->weight_max ?? '–' }} kg @endif
     </p>
 
+    @if ($category->type === 'pattern')
+        @can('draws.manage')
+            <div class="card mb-4">
+                <div class="card-header fw-semibold">Pattern performances</div>
+                <div class="card-body">
+                    @if ($patternBouts->isEmpty())
+                        <p>Review all registrations before scheduling. Approved athletes do not require a weigh-in for pattern.</p>
+                        <form method="POST" action="{{ route('admin.pattern.schedule', $category) }}" class="row g-3">
+                            @csrf
+                            <x-form.select name="ring_id" label="Pattern ring" :options="$patternRings->pluck('name', 'id')" placeholder="Select ring" required />
+                            <div class="col-12"><button class="btn btn-primary" type="submit">Schedule performances</button></div>
+                        </form>
+                    @else
+                        <p class="text-body-secondary">Performances have been scheduled. Registration changes are locked.</p>
+                        <ul class="mb-0">
+                            @foreach ($patternBouts as $performance)
+                                <li>{{ $performance->redCompetitor->name }} · {{ $performance->ring->name }} · {{ ucfirst($performance->status) }}</li>
+                            @endforeach
+                        </ul>
+                    @endif
+                </div>
+            </div>
+        @endcan
+    @endif
+
     <div class="row g-3">
         <div class="col-12 col-lg-4">
             <div class="card h-100">

@@ -4,7 +4,9 @@ namespace App\Services;
 
 use App\Enums\BoutStatus;
 use App\Models\Bout;
+use App\Models\BracketMatch;
 use App\Models\MatchResult;
+use App\Models\PatternScore;
 use App\Models\Ring;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
@@ -26,6 +28,7 @@ class BoutControlService
         private readonly CompetitionRules $rules,
         private readonly LiveMatchBroadcaster $live,
         private readonly MatchActionLogger $audit,
+        private readonly BracketService $brackets,
     ) {}
 
     public function currentBout(Ring $ring): ?Bout
@@ -143,6 +146,10 @@ class BoutControlService
             }
 
             if ($this->rules->isPattern($bout)) {
+                if (PatternScore::query()->where('match_id', $bout->id)->count() !== $this->rules->judgeCount($bout)) {
+                    return $this->outcome(false, 'All required judges must submit a score before this performance can be locked.');
+                }
+
                 MatchResult::query()->firstOrCreate(
                     ['match_id' => $bout->id],
                     ['winner_competitor_id' => null, 'method' => 'decision'],
@@ -282,6 +289,17 @@ class BoutControlService
 
     private function lock(Ring $ring, Bout $bout, string $message, ?string $action = null, array $payload = [], bool $changed = true): array
     {
+        if ($bout->bracket_match_id) {
+            $match = BracketMatch::query()->findOrFail($bout->bracket_match_id);
+            $winnerId = $bout->result()->firstOrFail()->winner_competitor_id;
+            $winnerEntryId = match ($winnerId) {
+                $bout->red_competitor_id => $match->red_entry_id,
+                $bout->blue_competitor_id => $match->blue_entry_id,
+                default => throw new \LogicException('The match result does not identify a participant.'),
+            };
+            $this->brackets->advance($match, $winnerEntryId);
+        }
+
         $bout->status = BoutStatus::Locked->value;
         $bout->locked_at = now();
         $bout->save();
@@ -330,7 +348,12 @@ class BoutControlService
             ->where('sequence_no', '>', $after->sequence_no)
             ->where('status', BoutStatus::Pending->value)
             ->orderBy('sequence_no')
-            ->first();
+            ->first()
+            ?? $this->ringBouts($ring)
+                ->whereKeyNot($after->id)
+                ->where('status', BoutStatus::Pending->value)
+                ->orderBy('sequence_no')
+                ->first();
     }
 
     private function ringBouts(Ring $ring): Builder

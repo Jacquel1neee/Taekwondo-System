@@ -12,6 +12,7 @@
         <div class="card-body p-4 p-md-5 border-start border-primary border-4 rounded-start">
             <h1 class="h2 fw-bold mb-1">GTF Tournament <span class="text-warning">Management System</span></h1>
             <p class="text-body-secondary mb-3">Real-Time Competition Management Platform</p>
+            <a href="{{ route('registration.index') }}" class="btn btn-primary mb-3">Tournament registration</a>
             <div class="d-flex flex-wrap gap-2">
                 <span class="badge text-bg-primary"><i class="bi bi-box-seam me-1"></i>Laravel {{ app()->version() }}</span>
                 @foreach ($health as $item)

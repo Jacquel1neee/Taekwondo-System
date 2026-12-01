@@ -24,6 +24,7 @@
                     <ul class="navbar-nav me-auto small">
                         @can('tournaments.manage')<li class="nav-item"><a class="nav-link" href="{{ route('admin.tournaments.index') }}">Tournaments</a></li>@endcan
                         @can('categories.manage')<li class="nav-item"><a class="nav-link" href="{{ route('admin.categories.index') }}">Categories</a></li>@endcan
+                        @can('registrations.review')<li class="nav-item"><a class="nav-link" href="{{ route('admin.registrations.index') }}">Registration review</a></li>@endcan
                         @can('weights.record')<li class="nav-item"><a class="nav-link" href="{{ route('admin.weighin.index') }}">Weigh-in</a></li>@endcan
                         @can('draws.manage')<li class="nav-item"><a class="nav-link" href="{{ route('admin.draws.index') }}">Draws</a></li>@endcan
                         @can('rings.manage')<li class="nav-item"><a class="nav-link" href="{{ route('admin.rings.index') }}">Rings</a></li>@endcan

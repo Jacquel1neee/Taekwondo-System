@@ -181,6 +181,21 @@ class GtfRulesTest extends TestCase
         $this->assertFalse(app(PatternRankingService::class)->summary('Cadet Female · Pattern')['playoff']);
     }
 
+    public function test_a_tie_for_third_place_requires_a_playoff(): void
+    {
+        [, $bouts] = $this->createRingWithBouts(5);
+
+        foreach ([9.5, 9.0, 8.5, 8.5, 8.0] as $index => $score) {
+            $this->makePattern($bouts[$index], $score);
+        }
+
+        $this->assertTrue(app(PatternRankingService::class)->summary('Cadet Female · Pattern')['playoff']);
+
+        PatternScore::query()->where('match_id', $bouts[3]->id)->update(['score' => 8.0]);
+
+        $this->assertFalse(app(PatternRankingService::class)->summary('Cadet Female · Pattern')['playoff']);
+    }
+
     public function test_a_judge_of_one_ring_cannot_score_on_another_ring(): void
     {
         [$ringA, $boutsA] = $this->createRingWithBouts(1, '111111');

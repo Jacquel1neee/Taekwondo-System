@@ -4,12 +4,14 @@ namespace Tests\Feature;
 
 use App\Models\Athlete;
 use App\Models\AthleteEntry;
+use App\Models\Bout;
 use App\Models\BracketMatch;
 use App\Models\Category;
 use App\Models\Club;
 use App\Models\Ring;
 use App\Models\Tournament;
 use App\Models\User;
+use App\Services\BoutControlService;
 use App\Services\BracketService;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use DomainException;
@@ -162,5 +164,182 @@ class WeighInAndDrawTest extends TestCase
         $this->actingAs($this->user('tournament_admin'))
             ->post(route('admin.draws.store', $this->category), ['minutes_per_match' => 5])
             ->assertSessionHasErrors('draw');
+    }
+
+    public function test_a_participant_in_a_draw_cannot_be_removed_or_deleted(): void
+    {
+        $this->entries(2);
+        $admin = $this->user('super_admin');
+        $bracket = app(BracketService::class)->generate($this->category, $admin);
+        $entry = $bracket->matches()->firstOrFail()->red;
+
+        $this->actingAs($admin)
+            ->delete(route('admin.categories.participants.destroy', [$this->category, $entry]))
+            ->assertSessionHasErrors('delete');
+        $this->delete(route('admin.athletes.destroy', $entry->athlete))
+            ->assertSessionHasErrors('delete');
+
+        $this->assertModelExists($entry);
+        $this->assertModelExists($entry->athlete);
+        $this->assertSame($entry->id, $bracket->matches()->firstOrFail()->red_entry_id);
+    }
+
+    public function test_drawn_matches_become_bouts_and_winners_advance_to_the_final(): void
+    {
+        $this->entries(4);
+        $admin = $this->user('super_admin');
+        $this->actingAs($admin);
+        $ring = Ring::query()->create(['name' => 'Ring 1', 'tournament_id' => $this->tournament->id, 'discipline' => 'sparring']);
+        $bracket = app(BracketService::class)->generate($this->category, $admin);
+        $semifinals = $bracket->matches()->where('round', 1)->orderBy('position')->get();
+        $final = $bracket->matches()->where('round', 2)->firstOrFail();
+        $bouts = app(BoutControlService::class);
+
+        $this->assertDatabaseCount('matches', 2);
+        $this->assertSame($semifinals[0]->id, $bouts->currentBout($ring)->bracket_match_id);
+        $this->assertTrue($bouts->startMatch($ring)['ok']);
+        $this->assertTrue($bouts->overrideWinner($ring, 'red', 'Referee decision')['ok']);
+        $this->assertSame($semifinals[0]->red_entry_id, $final->fresh()->red_entry_id);
+        $this->get(route('admin.draws.show', $this->category))->assertOk()->assertDontSee('Medal results');
+        $this->assertTrue($bouts->nextMatch($ring->fresh())['ok']);
+        $this->assertTrue($bouts->startMatch($ring->fresh())['ok']);
+        $this->assertTrue($bouts->overrideWinner($ring->fresh(), 'blue', 'Referee decision')['ok']);
+        $this->assertSame($semifinals[1]->blue_entry_id, $final->fresh()->blue_entry_id);
+        $this->assertSame('ready', $final->fresh()->status);
+        $this->assertDatabaseHas('matches', ['bracket_match_id' => $final->id, 'ring_id' => $ring->id, 'status' => 'pending']);
+        $this->assertTrue($bouts->nextMatch($ring->fresh())['ok']);
+        $this->assertSame($final->id, $bouts->currentBout($ring->fresh())->bracket_match_id);
+        $this->assertTrue($bouts->startMatch($ring->fresh())['ok']);
+        $this->assertTrue($bouts->overrideWinner($ring->fresh(), 'red', 'Referee decision')['ok']);
+        $this->assertSame('completed', $final->fresh()->status);
+        $this->assertSame($final->fresh()->red_entry_id, $final->fresh()->winner_entry_id);
+        $this->assertSame(3, Bout::query()->count());
+
+        $this->get(route('admin.draws.show', $this->category))
+            ->assertOk()
+            ->assertViewHas('medals', fn ($medals) => $medals['gold']->id === $final->fresh()->red_entry_id
+                && $medals['silver']->id === $final->fresh()->blue_entry_id
+                && $medals['bronze']->pluck('id')->sort()->values()->all() === collect([$semifinals[0]->blue_entry_id, $semifinals[1]->red_entry_id])->sort()->values()->all())
+            ->assertSee('Gold')
+            ->assertSee('Silver')
+            ->assertSee('Bronze')
+            ->assertSee($final->fresh()->red->athlete->full_name)
+            ->assertSee($final->fresh()->blue->athlete->full_name)
+            ->assertSee($semifinals[0]->blue->athlete->full_name)
+            ->assertSee($semifinals[1]->red->athlete->full_name);
+    }
+
+    public function test_a_bye_and_a_completed_match_produce_a_final_on_another_ring(): void
+    {
+        $this->entries(3);
+        $admin = $this->user('super_admin');
+        $this->actingAs($admin);
+        Ring::query()->create(['name' => 'Ring 1', 'tournament_id' => $this->tournament->id, 'discipline' => 'sparring']);
+        Ring::query()->create(['name' => 'Ring 2', 'tournament_id' => $this->tournament->id, 'discipline' => 'sparring']);
+        $bracket = app(BracketService::class)->generate($this->category, $admin);
+        $first = $bracket->matches()->where('status', 'ready')->firstOrFail();
+        $final = $bracket->matches()->where('round', 2)->firstOrFail();
+        $bouts = app(BoutControlService::class);
+
+        $this->assertSame(1, $bracket->matches()->where('status', 'bye')->count());
+        $this->assertTrue($bouts->startMatch($first->ring)['ok']);
+        $this->assertTrue($bouts->overrideWinner($first->ring, 'red', 'Referee decision')['ok']);
+        $this->assertSame('ready', $final->fresh()->status);
+        $this->assertNotSame($first->ring_id, $final->fresh()->ring_id);
+        $this->assertDatabaseHas('matches', ['bracket_match_id' => $final->id, 'ring_id' => $final->ring_id, 'status' => 'pending']);
+        $this->assertSame($final->id, $bouts->currentBout($final->ring)->bracket_match_id);
+        $this->assertTrue($bouts->startMatch($final->ring)['ok']);
+        $this->assertTrue($bouts->overrideWinner($final->ring, 'red', 'Referee decision')['ok']);
+        $this->get(route('admin.draws.show', $this->category))
+            ->assertViewHas('medals', fn ($medals) => $medals['bronze']->count() === 1
+                && $medals['bronze']->first()->id === $first->blue_entry_id);
+    }
+
+    public function test_generating_a_draw_without_a_ring_is_rejected(): void
+    {
+        $this->entries(2);
+
+        $this->actingAs($this->user('tournament_admin'))
+            ->post(route('admin.draws.store', $this->category), ['minutes_per_match' => 5])
+            ->assertSessionHasErrors('draw');
+
+        $this->assertDatabaseCount('brackets', 0);
+    }
+
+    public function test_a_scheduled_draw_cannot_be_regenerated_or_its_entries_changed(): void
+    {
+        $this->entries(2);
+        $admin = $this->user('super_admin');
+        Ring::query()->create(['name' => 'Ring 1', 'tournament_id' => $this->tournament->id, 'discipline' => 'sparring']);
+        $bracket = app(BracketService::class)->generate($this->category, $admin);
+        $entry = $bracket->matches()->firstOrFail()->red;
+
+        $this->actingAs($admin)
+            ->post(route('admin.draws.store', $this->category), ['minutes_per_match' => 5])
+            ->assertSessionHasErrors('draw');
+        $this->post(route('admin.entries.reject', $entry), ['reject_reason' => 'Test'])
+            ->assertSessionHasErrors('registration');
+        $this->post(route('admin.weighin.store', $entry), ['official_weight' => 36, 'approve' => 1])
+            ->assertSessionHasErrors('official_weight');
+        $this->post(route('admin.categories.participants.store', $this->category), ['athlete_id' => $entry->athlete_id])
+            ->assertSessionHasErrors('athlete_id');
+
+        $this->assertSame('approved', $entry->fresh()->status);
+        $this->assertSame(1, $entry->weights()->count());
+        $this->assertSame($bracket->id, $this->category->fresh()->bracket->id);
+        $this->assertDatabaseCount('matches', 1);
+    }
+
+    public function test_a_golden_kick_winner_advances_in_a_draw(): void
+    {
+        $this->entries(3);
+        $admin = $this->user('super_admin');
+        $this->actingAs($admin);
+        $ring = Ring::query()->create(['name' => 'Ring 1', 'tournament_id' => $this->tournament->id, 'discipline' => 'sparring']);
+        $bracket = app(BracketService::class)->generate($this->category, $admin);
+        $first = $bracket->matches()->where('status', 'ready')->firstOrFail();
+        $bouts = app(BoutControlService::class);
+
+        $this->assertTrue($bouts->startMatch($ring)['ok']);
+        $this->assertTrue($bouts->endMatch($ring)['ok']);
+        $this->assertTrue($bouts->confirmResult($ring)['ok']);
+        $this->assertSame('awaiting_golden_kick', $bouts->currentBout($ring)->status);
+        $this->assertTrue($bouts->decideGoldenKick($ring, 'blue', 'Golden kick')['ok']);
+        $this->assertSame($first->blue_entry_id, $first->fresh()->winner_entry_id);
+        $this->assertSame('ready', $bracket->matches()->where('round', 2)->firstOrFail()->status);
+    }
+
+    public function test_a_ring_with_a_waiting_draw_match_cannot_be_deleted_or_reassigned(): void
+    {
+        $this->entries(3);
+        $admin = $this->user('super_admin');
+        Ring::query()->create(['name' => 'Ring 1', 'tournament_id' => $this->tournament->id, 'discipline' => 'sparring']);
+        $ring = Ring::query()->create(['name' => 'Ring 2', 'tournament_id' => $this->tournament->id, 'discipline' => 'sparring']);
+        app(BracketService::class)->generate($this->category, $admin);
+
+        $this->actingAs($admin)->delete(route('admin.rings.destroy', $ring))->assertSessionHasErrors('delete');
+        $this->put(route('admin.rings.update', $ring), [
+            'name' => $ring->name, 'tournament_id' => $this->tournament->id, 'discipline' => 'pattern',
+        ])->assertSessionHasErrors('ring');
+
+        $this->assertModelExists($ring);
+        $this->assertSame('sparring', $ring->fresh()->discipline);
+    }
+
+    public function test_a_skipped_match_can_be_selected_after_the_later_match_is_finished(): void
+    {
+        $this->entries(4);
+        $admin = $this->user('super_admin');
+        $this->actingAs($admin);
+        $ring = Ring::query()->create(['name' => 'Ring 1', 'tournament_id' => $this->tournament->id, 'discipline' => 'sparring']);
+        app(BracketService::class)->generate($this->category, $admin);
+        $bouts = app(BoutControlService::class);
+        $skipped = $bouts->currentBout($ring);
+
+        $this->assertTrue($bouts->nextMatch($ring->fresh())['ok']);
+        $this->assertTrue($bouts->startMatch($ring->fresh())['ok']);
+        $this->assertTrue($bouts->overrideWinner($ring->fresh(), 'red', 'Referee decision')['ok']);
+        $this->assertTrue($bouts->nextMatch($ring->fresh())['ok']);
+        $this->assertSame($skipped->id, $bouts->currentBout($ring->fresh())->id);
     }
 }

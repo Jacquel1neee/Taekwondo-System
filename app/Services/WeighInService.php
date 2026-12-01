@@ -17,6 +17,12 @@ class WeighInService
      */
     public function record(AthleteEntry $entry, float $officialWeight, bool $approve, ?string $note, User $officer): Weight
     {
+        if ($entry->isInDraw()) {
+            throw ValidationException::withMessages([
+                'official_weight' => 'This participant is in a draw and its weigh-in cannot be changed.',
+            ]);
+        }
+
         $category = $entry->category;
         $inRange = $category?->weightWithinRange($officialWeight) ?? false;
 

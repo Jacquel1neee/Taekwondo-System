@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-#[Fillable(['ring_id', 'red_competitor_id', 'blue_competitor_id', 'status', 'round_type', 'rule_key', 'sequence_no', 'timer_started_ms', 'timer_elapsed_ms', 'round_number', 'locked_at', 'category_label'])]
+#[Fillable(['ring_id', 'bracket_match_id', 'category_id', 'athlete_entry_id', 'red_competitor_id', 'blue_competitor_id', 'status', 'round_type', 'rule_key', 'sequence_no', 'timer_started_ms', 'timer_elapsed_ms', 'round_number', 'locked_at', 'category_label'])]
 class Bout extends Model
 {
     // Match 是 PHP 保留关键字，因此模型名为 Bout，对应 matches 表

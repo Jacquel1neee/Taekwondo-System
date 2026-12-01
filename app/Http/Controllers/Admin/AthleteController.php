@@ -4,6 +4,9 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Athlete;
+use App\Models\AthleteEntry;
+use App\Models\Bout;
+use App\Models\BracketMatch;
 use App\Models\Club;
 use App\Models\Coach;
 use App\Services\AuditLogger;
@@ -70,6 +73,17 @@ class AthleteController extends Controller
 
     public function destroy(Athlete $athlete, AuditLogger $audit): RedirectResponse
     {
+        $entries = AthleteEntry::query()->where('athlete_id', $athlete->id)->select('id');
+
+        if (Bout::query()->whereIn('athlete_entry_id', $entries)->exists()
+            || BracketMatch::query()
+                ->whereIn('red_entry_id', $entries)
+                ->orWhereIn('blue_entry_id', $entries)
+                ->orWhereIn('winner_entry_id', $entries)
+                ->exists()) {
+            return back()->withErrors(['delete' => 'This athlete is scheduled for competition and cannot be deleted.']);
+        }
+
         $audit->log('athlete.deleted', $athlete, old: $athlete->toArray());
 
         if ($athlete->photo_path) {

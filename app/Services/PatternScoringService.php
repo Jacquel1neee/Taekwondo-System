@@ -51,6 +51,12 @@ class PatternScoringService
                 return [$this->outcome(false, 'Choose one of the allowed scores.'), null];
             }
 
+            $scores = PatternScore::query()->where('match_id', $bout->id);
+            if (! (clone $scores)->where('judge_id', $judgeId)->exists()
+                && $scores->count() >= $this->rules->judgeCount($bout)) {
+                return [$this->outcome(false, 'All required judge scores have already been submitted.'), null];
+            }
+
             PatternScore::query()->updateOrCreate(
                 ['match_id' => $bout->id, 'judge_id' => $judgeId],
                 ['score' => $value],

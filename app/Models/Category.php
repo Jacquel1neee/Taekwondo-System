@@ -30,6 +30,11 @@ class Category extends Model
         return $this->hasOne(Bracket::class);
     }
 
+    public function patternBouts(): HasMany
+    {
+        return $this->hasMany(Bout::class, 'category_id');
+    }
+
     public function weightWithinRange(float $weight): bool
     {
         return ($this->weight_min === null || $weight >= (float) $this->weight_min)

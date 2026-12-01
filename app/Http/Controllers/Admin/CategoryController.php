@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Athlete;
 use App\Models\Category;
+use App\Models\Ring;
 use App\Models\Tournament;
 use App\Services\AuditLogger;
 use Illuminate\Http\RedirectResponse;
@@ -53,7 +54,19 @@ class CategoryController extends Controller
             ->orderBy('full_name')
             ->get();
 
-        return view('admin.categories.show', ['category' => $category, 'entries' => $entries, 'available' => $available]);
+        $patternRings = $category->type === 'pattern'
+            ? Ring::query()->where('tournament_id', $category->tournament_id)
+                ->where(fn ($query) => $query->where('discipline', 'pattern')->orWhereNull('discipline'))
+                ->orderBy('name')->get()
+            : collect();
+
+        return view('admin.categories.show', [
+            'category' => $category, 'entries' => $entries, 'available' => $available,
+            'patternRings' => $patternRings,
+            'patternBouts' => $category->type === 'pattern'
+                ? $category->patternBouts()->with(['redCompetitor', 'ring'])->orderBy('sequence_no')->get()
+                : collect(),
+        ]);
     }
 
     public function edit(Category $category): View
@@ -64,7 +77,15 @@ class CategoryController extends Controller
     public function update(Request $request, Category $category, AuditLogger $audit): RedirectResponse
     {
         $old = $category->toArray();
-        $category->update($this->validated($request));
+        $data = $this->validated($request);
+
+        if (($category->bracket()->exists() || $category->patternBouts()->exists()) && (
+            (int) $data['tournament_id'] !== $category->tournament_id || $data['type'] !== $category->type
+        )) {
+            return back()->withErrors(['category' => 'The tournament and discipline cannot be changed after competition is scheduled.']);
+        }
+
+        $category->update($data);
         $audit->log('category.updated', $category, old: $old, new: $category->toArray());
 
         return redirect()->route('admin.categories.show', $category)->with('status', 'Category updated.');

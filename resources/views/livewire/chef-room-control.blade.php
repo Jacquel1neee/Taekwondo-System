@@ -151,7 +151,7 @@
 
                 @if ($categoryRanking)
                     <section class="rounded-xl bg-white p-4 shadow">
-                        <h2 class="mb-3 text-sm font-semibold uppercase text-gray-500">Category Ranking · Top 3</h2>
+                        <h2 class="mb-3 text-sm font-semibold uppercase text-gray-500">Provisional Category Ranking · Top 3</h2>
                         @forelse ($categoryRanking['top'] as $row)
                             <div class="flex justify-between border-b py-2 text-sm last:border-b-0">
                                 <span>{{ $loop->iteration }}. {{ $row['name'] }}</span>
@@ -162,7 +162,7 @@
                         @endforelse
                         @if ($categoryRanking['playoff'])
                             <div class="mt-3 rounded-lg bg-amber-100 p-3 text-center font-semibold text-amber-900">
-                                Tie within the top three. A playoff is required.
+                                Tie affecting the top three. A playoff is required.
                             </div>
                         @endif
                     </section>

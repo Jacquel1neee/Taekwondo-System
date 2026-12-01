@@ -212,7 +212,7 @@ class ChefRoomControl extends Component
 
         $patternBreakdown = $bout && $isPattern ? $patterns->judgeBreakdown($bout) : [];
         $categoryRanking = $bout && $isPattern && $bout->category_label
-            ? $ranking->summary($bout->category_label)
+            ? $ranking->forBout($bout)
             : null;
 
         return view('livewire.chef-room-control', [

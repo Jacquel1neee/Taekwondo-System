@@ -5,6 +5,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\ChefAuthController;
 use App\Http\Controllers\DisplayController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\PublicRegistrationController;
 use App\Http\Middleware\EnsureChefRingAccess;
 use App\Livewire\ChefRoomControl;
 use App\Livewire\JudgeJoin;
@@ -12,6 +13,11 @@ use App\Livewire\JudgeSparringPanel;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', HomeController::class)->name('home');
+
+Route::get('/register', [PublicRegistrationController::class, 'index'])->name('registration.index');
+Route::get('/register/{tournament}', [PublicRegistrationController::class, 'create'])->name('registration.create');
+Route::post('/register/{tournament}', [PublicRegistrationController::class, 'store'])
+    ->middleware('throttle:10,1')->name('registration.store');
 
 Route::get('/login', [LoginController::class, 'create'])
     ->middleware('guest')
@@ -89,7 +95,11 @@ Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
         Route::post('categories/{category}', [Admin\DrawController::class, 'store'])->name('store');
     });
 
+    Route::post('categories/{category}/pattern-schedule', [Admin\PatternScheduleController::class, 'store'])
+        ->middleware('can:draws.manage')->name('pattern.schedule');
+
     Route::middleware('can:registrations.review')->group(function () {
+        Route::get('registrations', [Admin\RegistrationQueueController::class, 'index'])->name('registrations.index');
         Route::post('entries/{entry}/approve', [Admin\EntryReviewController::class, 'approve'])->name('entries.approve');
         Route::post('entries/{entry}/reject', [Admin\EntryReviewController::class, 'reject'])->name('entries.reject');
     });

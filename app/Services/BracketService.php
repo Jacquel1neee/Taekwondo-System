@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Bout;
 use App\Models\Bracket;
 use App\Models\BracketMatch;
 use App\Models\Category;
@@ -14,7 +15,10 @@ use Illuminate\Support\Facades\DB;
 
 class BracketService
 {
-    public function __construct(private readonly AuditLogger $audit) {}
+    public function __construct(
+        private readonly AuditLogger $audit,
+        private readonly CompetitorSnapshotService $competitors,
+    ) {}
 
     /** Approved athletes whose latest weigh-in approved them for this category. */
     public function eligibleEntries(Category $category): Collection
@@ -34,6 +38,10 @@ class BracketService
             throw new DomainException('Brackets are only generated for sparring categories.');
         }
 
+        if ($category->entries()->where('status', 'pending')->exists()) {
+            throw new DomainException('Review all pending registrations before generating a draw.');
+        }
+
         $entries = $this->eligibleEntries($category)->shuffle()->values();
         $count = $entries->count();
 
@@ -43,8 +51,8 @@ class BracketService
 
         $existing = $category->bracket()->first();
 
-        if ($existing?->matches()->where('status', 'completed')->exists()) {
-            throw new DomainException('Matches have already been completed, so the draw cannot be regenerated.');
+        if ($existing && ! $this->canRegenerate($existing)) {
+            throw new DomainException('This draw has scheduled or completed matches and cannot be regenerated.');
         }
 
         return DB::transaction(function () use ($category, $by, $entries, $count, $startAt, $minutesPerMatch, $existing) {
@@ -110,6 +118,10 @@ class BracketService
 
             $this->assignSchedule($bracket, $category, $startAt, $minutesPerMatch);
 
+            foreach ($bracket->matches()->where('status', 'ready')->get() as $match) {
+                $this->scheduleBout($match);
+            }
+
             $this->audit->log('draw.generated', $category, new: ['size' => $size, 'athletes' => $count], actor: $by);
 
             return $bracket;
@@ -119,20 +131,108 @@ class BracketService
     /** Sets the winner of a match and places them in the next round. */
     public function advance(BracketMatch $match, int $winnerEntryId, string $status = 'completed'): void
     {
-        $match->update(['winner_entry_id' => $winnerEntryId, 'status' => $status]);
+        DB::transaction(function () use ($match, $winnerEntryId, $status) {
+            $match = BracketMatch::query()->lockForUpdate()->findOrFail($match->id);
 
-        if (! $match->next_match_id) {
+            if (! in_array($winnerEntryId, [$match->red_entry_id, $match->blue_entry_id], true)) {
+                throw new DomainException('The winner must be a participant in this match.');
+            }
+
+            if (($status === 'completed' && $match->status !== 'ready')
+                || ($status === 'bye' && $match->status !== 'bye')
+                || ! in_array($status, ['completed', 'bye'], true)
+                || $match->winner_entry_id !== null) {
+                throw new DomainException('This draw match cannot be advanced.');
+            }
+
+            $match->update(['winner_entry_id' => $winnerEntryId, 'status' => $status]);
+
+            if (! $match->next_match_id) {
+                if ($status === 'completed') {
+                    $match->bracket()->update(['status' => 'completed']);
+                }
+
+                return;
+            }
+
+            $next = BracketMatch::query()->lockForUpdate()->findOrFail($match->next_match_id);
+            $next->{$match->next_slot.'_entry_id'} = $winnerEntryId;
+
+            if ($next->status === 'waiting' && $next->red_entry_id && $next->blue_entry_id) {
+                $next->status = 'ready';
+            }
+
+            $next->save();
+
+            if ($next->status === 'ready') {
+                $this->scheduleBout($next);
+            }
+        });
+    }
+
+    public function medals(Bracket $bracket): ?array
+    {
+        $final = $bracket->matches()->with(['red.athlete.club', 'blue.athlete.club'])
+            ->reorder('round', 'desc')->first();
+
+        if (! $final || $final->status !== 'completed') {
+            return null;
+        }
+
+        if (! $final->red || ! $final->blue || ! in_array($final->winner_entry_id, [$final->red_entry_id, $final->blue_entry_id], true)) {
+            throw new \LogicException('The completed final has an invalid result.');
+        }
+
+        $semifinals = $bracket->matches()->where('round', $final->round - 1)
+            ->where('status', 'completed')
+            ->with(['red.athlete.club', 'blue.athlete.club'])
+            ->orderBy('position')
+            ->get();
+
+        $bronze = $semifinals->map(function (BracketMatch $match) {
+            if (! $match->red || ! $match->blue || ! in_array($match->winner_entry_id, [$match->red_entry_id, $match->blue_entry_id], true)) {
+                throw new \LogicException('A completed semifinal has an invalid result.');
+            }
+
+            return $match->winner_entry_id === $match->red_entry_id ? $match->blue : $match->red;
+        });
+
+        return [
+            'gold' => $final->winner_entry_id === $final->red_entry_id ? $final->red : $final->blue,
+            'silver' => $final->winner_entry_id === $final->red_entry_id ? $final->blue : $final->red,
+            'bronze' => $bronze,
+        ];
+    }
+
+    public function canRegenerate(Bracket $bracket): bool
+    {
+        return ! $bracket->matches()
+            ->where(fn ($query) => $query->where('status', 'completed')->orWhereHas('bout'))
+            ->exists();
+    }
+
+    private function scheduleBout(BracketMatch $match): void
+    {
+        if ($match->status !== 'ready' || ! $match->ring_id || $match->bout()->exists()) {
             return;
         }
 
-        $next = BracketMatch::query()->findOrFail($match->next_match_id);
-        $next->{$match->next_slot.'_entry_id'} = $winnerEntryId;
+        $ring = Ring::query()->lockForUpdate()->findOrFail($match->ring_id);
+        $red = $this->competitors->create($match->red()->with('athlete.club')->firstOrFail());
+        $blue = $this->competitors->create($match->blue()->with('athlete.club')->firstOrFail());
 
-        if ($next->status === 'waiting' && $next->red_entry_id && $next->blue_entry_id) {
-            $next->status = 'ready';
-        }
-
-        $next->save();
+        Bout::query()->create([
+            'ring_id' => $ring->id,
+            'bracket_match_id' => $match->id,
+            'red_competitor_id' => $red->id,
+            'blue_competitor_id' => $blue->id,
+            'status' => 'pending',
+            'round_type' => 'main',
+            'rule_key' => 'sparring_gtf',
+            'round_number' => 1,
+            'sequence_no' => ((int) Bout::query()->where('ring_id', $ring->id)->max('sequence_no')) + 1,
+            'category_label' => $match->bracket->category->name,
+        ]);
     }
 
     /** Standard seeding order: seed 1 meets the last seed, and top seeds meet late. */

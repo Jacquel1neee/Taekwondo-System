@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\BracketMatch;
 use App\Models\Ring;
 use App\Models\Role;
 use App\Models\Tournament;
@@ -73,7 +74,14 @@ class RingController extends Controller
     public function update(Request $request, Ring $ring, AuditLogger $audit): RedirectResponse
     {
         $old = $ring->toArray();
-        $ring->update($this->validated($request));
+        $data = $this->validated($request);
+
+        if (($ring->bouts()->exists() || BracketMatch::query()->where('ring_id', $ring->id)->exists())
+            && (($data['tournament_id'] ?? null) != $ring->tournament_id || ($data['discipline'] ?? null) !== $ring->discipline)) {
+            return back()->withErrors(['ring' => 'The tournament and discipline cannot be changed for a ring with matches.']);
+        }
+
+        $ring->update($data);
         $audit->log('ring.updated', $ring, old: $old, new: $ring->toArray());
 
         return redirect()->route('admin.rings.index')->with('status', 'Ring updated.');
@@ -82,8 +90,8 @@ class RingController extends Controller
     public function destroy(Ring $ring, AuditLogger $audit): RedirectResponse
     {
         // Deleting a ring would cascade to its matches and scores.
-        if ($ring->bouts()->exists()) {
-            return back()->withErrors(['delete' => 'This ring has matches and cannot be deleted.']);
+        if ($ring->bouts()->exists() || BracketMatch::query()->where('ring_id', $ring->id)->exists()) {
+            return back()->withErrors(['delete' => 'This ring has matches or scheduled draw matches and cannot be deleted.']);
         }
 
         $audit->log('ring.deleted', $ring, old: $ring->toArray());

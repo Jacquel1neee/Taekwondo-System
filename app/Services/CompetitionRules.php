@@ -52,6 +52,11 @@ class CompetitionRules
         return intdiv((int) ($this->for($bout)['judges'] ?? 4), 2) + 1;
     }
 
+    public function judgeCount(Bout $bout): int
+    {
+        return (int) ($this->for($bout)['judges'] ?? 4);
+    }
+
     /** @return array<int, float> */
     public function allowedPatternScores(Bout $bout): array
     {

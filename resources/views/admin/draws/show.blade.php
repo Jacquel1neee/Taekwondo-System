@@ -7,6 +7,7 @@
     <div class="card mb-4">
         <div class="card-header fw-semibold"><i class="bi bi-shuffle text-warning me-2"></i>{{ $bracket ? 'Regenerate draw' : 'Generate draw' }}</div>
         <div class="card-body">
+            @if ($canRegenerate)
             <form method="POST" action="{{ route('admin.draws.store', $category) }}" class="row g-3 align-items-end"
                   @if ($bracket) onsubmit="return confirm('Replace the existing draw? Match numbers and positions will change.')" @endif>
                 @csrf
@@ -14,9 +15,26 @@
                 <x-form.field name="minutes_per_match" label="Minutes per match" type="number" value="5" col="col-md-3" required />
                 <div class="col-md-5"><button class="btn btn-primary" type="submit"><i class="bi bi-shuffle me-1"></i>{{ $bracket ? 'Regenerate' : 'Generate' }} draw</button></div>
             </form>
-            <p class="small text-body-secondary mt-3 mb-0">Matches are spread across this tournament's sparring rings in order. Positions are random; top seeds receive byes when the number of athletes is not a power of two.</p>
+            @else
+                <p class="mb-0">This draw has scheduled or completed matches and cannot be regenerated.</p>
+            @endif
+            <p class="small text-body-secondary mt-3 mb-0">Matches are spread across this tournament's sparring rings in order. Positions are random; byes are assigned when needed. Ready matches appear in the assigned Chef's ring, and confirmed winners advance automatically. Once matches are scheduled, the draw cannot be regenerated or its participants changed.</p>
         </div>
     </div>
+
+    @if ($medals)
+        <div class="card mb-4">
+            <div class="card-header fw-semibold">Medal results</div>
+            <ul class="list-group list-group-flush">
+                @foreach (['Gold' => $medals['gold'], 'Silver' => $medals['silver']] as $medal => $entry)
+                    <li class="list-group-item">{{ $medal }}: {{ $entry->athlete->full_name }} ({{ $entry->athlete->club->name }})</li>
+                @endforeach
+                @foreach ($medals['bronze'] as $entry)
+                    <li class="list-group-item">Bronze: {{ $entry->athlete->full_name }} ({{ $entry->athlete->club->name }})</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
 
     @if ($bracket)
         <div class="overflow-auto pb-2">

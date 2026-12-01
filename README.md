@@ -81,6 +81,20 @@ If you change `REVERB_*` or `VITE_*` values in `.env`, run `npm run build` again
 
 Seed data creates **Ring 1** (Sparring) and **Ring 2** (Pattern), both assigned to the Chef account.
 
+### Sparring draws
+
+Create a sparring ring assigned to the tournament, register and approve athletes, and approve their official weigh-ins before generating a draw. Ready matches appear in the assigned ring's Chef console; confirming a result advances the winner and schedules the next match once both athletes are known. The Chef uses **Next Match** to select it. Once the final is confirmed, the draw page displays gold, silver and bronze medals for the losing semifinalists; a bye does not award a bronze.
+
+Once a draw has scheduled matches, it cannot be regenerated and participating registrations or weigh-ins cannot be changed. Existing draws created before this integration do not automatically become matches; draws without completed matches can be regenerated after a ring is assigned.
+
+### Registration and pattern scheduling
+
+Administrators can create a club and athlete, then select **Add participant** on a category page. Alternatively, athletes, guardians and coaches can use **Tournament registration** on the home page for tournaments marked **Registration Open**. Clubs must already exist and be active. One public submission covers one athlete and all selected categories; contact the organizer to correct an existing application. Public entries remain pending until an authorized officer reviews them in **Registration review**. Sparring entries also need an approved weigh-in.
+
+For applicants under 18, the public form requires the guardian's name and a declaration of guardian consent. This is a self-declaration, not identity verification. The public form has no account, application status lookup or automated confirmation message; applicants must contact the organizer for updates. Secure hosting and abuse controls should be reviewed before opening registration to the internet.
+
+For pattern, review pending registrations, assign a pattern ring to the tournament, then schedule performances from the category page. The ring Chef runs them in sequence; every configured judge must submit a score before a performance can be locked. Ranking is provisional, and ties affecting the top three require a playoff; playoff scheduling and final pattern medal settlement are not yet implemented.
+
 ## Quick walkthrough
 
 1. Log in as the Chef and open `/chef/ring/1`.

@@ -15,6 +15,10 @@ class CategoryParticipantController extends Controller
 {
     public function store(Request $request, Category $category, AuditLogger $audit): RedirectResponse
     {
+        if ($category->bracket()->exists() || $category->patternBouts()->exists()) {
+            return back()->withErrors(['athlete_id' => 'This category already has scheduled competition; participants cannot be added.']);
+        }
+
         $data = $request->validate([
             'athlete_id' => ['required', 'exists:athletes,id'],
             'registered_weight' => ['nullable', 'numeric', 'between:10,250'],
@@ -51,6 +55,10 @@ class CategoryParticipantController extends Controller
     public function destroy(Category $category, AthleteEntry $entry, AuditLogger $audit): RedirectResponse
     {
         abort_unless($entry->category_id === $category->id, 404);
+
+        if ($entry->isInDraw()) {
+            return back()->withErrors(['delete' => 'This participant is scheduled for competition and cannot be removed.']);
+        }
 
         $audit->log('category.participant_removed', $entry, old: $entry->toArray());
         $entry->delete();

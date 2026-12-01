@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable(['bracket_id', 'round', 'round_name', 'position', 'match_number', 'red_entry_id', 'blue_entry_id', 'winner_entry_id', 'next_match_id', 'next_slot', 'ring_id', 'scheduled_at', 'status'])]
 class BracketMatch extends Model
@@ -37,5 +38,10 @@ class BracketMatch extends Model
     public function ring(): BelongsTo
     {
         return $this->belongsTo(Ring::class);
+    }
+
+    public function bout(): HasOne
+    {
+        return $this->hasOne(Bout::class, 'bracket_match_id');
     }
 }

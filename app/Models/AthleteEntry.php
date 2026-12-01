@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-#[Fillable(['tournament_id', 'athlete_id', 'category_id', 'registered_weight', 'status', 'reviewed_by', 'reject_reason', 'documents_verified_at'])]
+#[Fillable(['tournament_id', 'athlete_id', 'category_id', 'registered_weight', 'status', 'reviewed_by', 'reject_reason', 'documents_verified_at', 'guardian_name', 'guardian_consented_at'])]
 class AthleteEntry extends Model
 {
     public const STATUSES = ['pending' => 'Pending', 'approved' => 'Approved', 'rejected' => 'Rejected'];
@@ -18,6 +18,7 @@ class AthleteEntry extends Model
         return [
             'registered_weight' => 'decimal:1',
             'documents_verified_at' => 'datetime',
+            'guardian_consented_at' => 'datetime',
         ];
     }
 
@@ -49,5 +50,15 @@ class AthleteEntry extends Model
     public function latestWeight(): HasOne
     {
         return $this->hasOne(Weight::class)->latestOfMany('weighed_at');
+    }
+
+    public function isInDraw(): bool
+    {
+        return Bout::query()->where('athlete_entry_id', $this->id)->exists()
+            || BracketMatch::query()
+                ->where('red_entry_id', $this->id)
+                ->orWhere('blue_entry_id', $this->id)
+                ->orWhere('winner_entry_id', $this->id)
+                ->exists();
     }
 }

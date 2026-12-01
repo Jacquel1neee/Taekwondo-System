@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Category;
+use App\Models\Ring;
 use App\Services\BracketService;
 use DomainException;
 use Illuminate\Http\RedirectResponse;
@@ -38,6 +39,8 @@ class DrawController extends Controller
             'category' => $category->load('tournament'),
             'bracket' => $bracket,
             'rounds' => $matches,
+            'medals' => $bracket ? $brackets->medals($bracket) : null,
+            'canRegenerate' => ! $bracket || $brackets->canRegenerate($bracket),
             'eligible' => $brackets->eligibleEntries($category),
         ]);
     }
@@ -48,6 +51,15 @@ class DrawController extends Controller
             'start_at' => ['nullable', 'date'],
             'minutes_per_match' => ['required', 'integer', 'between:1,60'],
         ]);
+
+        $hasRing = Ring::query()
+            ->where('tournament_id', $category->tournament_id)
+            ->where(fn ($query) => $query->where('discipline', 'sparring')->orWhereNull('discipline'))
+            ->exists();
+
+        if (! $hasRing) {
+            return back()->withErrors(['draw' => 'Assign a sparring ring to this tournament before generating a draw.']);
+        }
 
         try {
             $brackets->generate(
