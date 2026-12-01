@@ -26,6 +26,8 @@ class TestDataSeeder extends Seeder
                 ['name' => 'Chef', 'password' => $password],
             );
 
+            $chef->assignRole('chef');
+
             if ($chef->wasRecentlyCreated) {
                 $this->command?->info("Chef login created: chef@example.com / {$password}");
             }

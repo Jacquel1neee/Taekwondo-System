@@ -237,6 +237,7 @@ class ChefRoomControl extends Component
                 'name' => $judge['name'],
                 'joinedAt' => Carbon::parse($judge['joined_at'])->format('H:i:s'),
             ]),
+            'approvedJudges' => $judges->roster($ring)->where('status', 'approved')->values(),
             'pinActive' => $ring->current_pin !== null && $ring->pin_expires_at?->isFuture(),
             'canStart' => $status === BoutStatus::Pending,
             'canPause' => $status === BoutStatus::Running && $isSparring,

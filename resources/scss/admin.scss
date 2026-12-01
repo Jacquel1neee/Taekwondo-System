@@ -1,0 +1,38 @@
+// GTF management UI: Bootstrap 5 dark theme, blue accent, gold highlights.
+$primary: #2f6fed;
+$warning: #d4af37;
+$body-bg-dark: #050607;
+$body-secondary-bg-dark: #111418;
+$body-tertiary-bg-dark: #181c22;
+$border-color-dark: #262c35;
+$card-border-radius: 0.75rem;
+$enable-shadows: false;
+
+@import 'bootstrap/scss/bootstrap';
+@import 'bootstrap-icons/font/bootstrap-icons.css';
+
+.card {
+    --bs-card-bg: var(--bs-secondary-bg);
+    box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.35);
+}
+
+.card-hover {
+    transition: border-color 0.15s ease-in-out, transform 0.15s ease-in-out;
+
+    &:hover {
+        border-color: var(--bs-primary);
+        transform: translateY(-2px);
+    }
+}
+
+.navbar-brand .bi {
+    color: $warning;
+}
+
+.bracket-round {
+    width: 17rem;
+}
+
+.weigh-form-col {
+    min-width: 28rem;
+}

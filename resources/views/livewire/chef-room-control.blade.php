@@ -209,6 +209,21 @@
                     <p class="py-6 text-center text-gray-400">No judges waiting for approval.</p>
                 @endforelse
             </div>
+
+            <div class="rounded-xl bg-white p-6 shadow">
+                <h2 class="mb-4 text-lg font-semibold text-gray-700">
+                    Approved Judges
+                    <span class="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-sm text-emerald-700">{{ $approvedJudges->count() }}</span>
+                </h2>
+                @forelse ($approvedJudges as $judge)
+                    <div wire:key="approved-{{ $judge->judge_id }}" class="flex items-center justify-between border-b py-2 last:border-b-0">
+                        <span class="font-semibold text-gray-900">{{ $judge->name }}</span>
+                        <span class="text-xs text-gray-500">Approved {{ $judge->decided_at?->format('H:i:s') }}</span>
+                    </div>
+                @empty
+                    <p class="py-6 text-center text-gray-400">No approved judges yet.</p>
+                @endforelse
+            </div>
         </section>
 
         @script

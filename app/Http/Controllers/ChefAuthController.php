@@ -23,7 +23,7 @@ class ChefAuthController extends Controller
             'password' => ['required', 'string'],
         ]);
 
-        if (! Auth::attempt($credentials)) {
+        if (! Auth::attempt([...$credentials, 'is_active' => true])) {
             return back()->withErrors(['email' => 'Invalid email or password.'])->onlyInput('email');
         }
 

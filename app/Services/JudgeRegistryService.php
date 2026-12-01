@@ -35,6 +35,15 @@ class JudgeRegistryService
             ->values();
     }
 
+    /** Judges who entered the PIN for this ring, newest first, with their approval status. */
+    public function roster(Ring $ring): Collection
+    {
+        return JudgeRegistration::query()
+            ->where('ring_id', $ring->id)
+            ->orderByDesc('joined_at')
+            ->get();
+    }
+
     public function register(Ring $ring, string $judgeId, string $judgeName): array
     {
         $result = DB::transaction(function () use ($ring, $judgeId, $judgeName) {
